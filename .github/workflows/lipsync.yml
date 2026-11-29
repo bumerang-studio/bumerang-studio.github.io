@@ -1,0 +1,43 @@
+name: Lip sync
+
+on:
+  push:
+    paths:
+      - "lipsync/**/job.json"
+  workflow_dispatch:
+    inputs:
+      folder:
+        description: "lipsync/<ad> qovluğu"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lipsync
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Run lip sync for new jobs
+        env:
+          FAL_KEY: ${{ secrets.FAL_KEY }}
+          REPO: ${{ github.repository }}
+          MANUAL_FOLDER: ${{ github.event.inputs.folder }}
+        run: python3 .github/scripts/lipsync.py
+
+      - name: Commit results
+        run: |
+          git config user.name "bumerang-bot"
+          git config user.email "bumerang.studio.az@gmail.com"
+          git add lipsync
+          git diff --cached --quiet && exit 0
+          git commit -m "Lip sync nəticəsi"
+          for i in 1 2 3; do git pull --rebase origin main && git push && break; sleep 5; done
