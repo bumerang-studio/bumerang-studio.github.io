@@ -1,7 +1,8 @@
 """Bumerang: Instagram + Facebook Reels avtomatik paylaşım.
 
 reels/<slug>/video.mp4 + reels/<slug>/post.json push edildikdə işləyir.
-post.json: {"caption": "...", "thumb_offset_ms": 10200, "instagram": true, "facebook": true}
+post.json: {"caption": "...", "thumb_offset_ms": 10200, "instagram": true, "facebook": true, "ai": true}
+"ai": true -> Instagram-da "AI info" etiketi (is_ai_generated). Real görüntülü AI video və AI səs üçün MÜTLƏQ true.
 Nəticə reels/<slug>/result.json faylına yazılır.
 """
 import json, os, sys, time, urllib.parse, urllib.request, urllib.error
@@ -43,11 +44,13 @@ def wait_public(url, size):
     raise RuntimeError(f"Video saytda görünmədi: {url}")
 
 
-def instagram(video_url, caption, thumb):
+def instagram(video_url, caption, thumb, ai=False):
     p = {"media_type": "REELS", "video_url": video_url, "caption": caption,
          "share_to_feed": "true", "access_token": TOKEN}
     if thumb is not None:
         p["thumb_offset"] = str(thumb)
+    if ai:
+        p["is_ai_generated"] = "true"
     cid = call("POST", f"{G}/{IG_USER}/media", p)["id"]
     for _ in range(60):
         st = call("GET", f"{G}/{cid}", {"fields": "status_code,status", "access_token": TOKEN})
@@ -57,8 +60,11 @@ def instagram(video_url, caption, thumb):
             raise RuntimeError(f"Instagram video emal xətası: {st}")
         time.sleep(10)
     mid = call("POST", f"{G}/{IG_USER}/media_publish", {"creation_id": cid, "access_token": TOKEN})["id"]
-    info = call("GET", f"{G}/{mid}", {"fields": "permalink", "access_token": TOKEN})
-    return {"id": mid, "permalink": info.get("permalink")}
+    try:
+        info = call("GET", f"{G}/{mid}", {"fields": "permalink,is_ai_generated", "access_token": TOKEN})
+    except Exception:
+        info = call("GET", f"{G}/{mid}", {"fields": "permalink", "access_token": TOKEN})
+    return {"id": mid, "permalink": info.get("permalink"), "ai_label": info.get("is_ai_generated")}
 
 
 def page_token():
@@ -87,7 +93,7 @@ def main(slug):
     ok = True
     if post.get("instagram", True):
         try:
-            res["instagram"] = instagram(url, post["caption"], post.get("thumb_offset_ms"))
+            res["instagram"] = instagram(url, post["caption"], post.get("thumb_offset_ms"), post.get("ai", False))
         except Exception as e:
             ok = False; res["instagram_error"] = str(e)
     if post.get("facebook", True):
